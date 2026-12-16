@@ -4,67 +4,109 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Project 2 - Puzzle Game</title>
-    <link rel="stylesheet" href="style.css">
+    <title>Campus Lost & Found</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
+
 <body>
 
-    <main class="game-container">
-        <h1>Sliding Number Puzzle</h1>
+<header>
+    <div class="logo">
+        <h1>Campus Lost & Found</h1>
+        <p>Helping campus members find what matters.</p>
+    </div>
 
-        <div class="game-layout">
+    <nav>
+        <a href="{{ url_for('index') }}">Home</a>
+        <a href="{{ url_for('lost_items') }}">Lost Items</a>
+        <a href="{{ url_for('found_items') }}">Found Items</a>
+        <a href="{{ url_for('login') }}">Login</a>
+        <a href="{{ url_for('register') }}">Register</a>
+    </nav>
+</header>
 
-            <section class="game-info">
-                <h3>How to Play</h3>
+<main>
 
-                <p>
-                    Click on a numbered tile next to the empty space
-                    to move it.
-                </p>
+    <section class="hero">
+        <h2>Have You Lost Something?</h2>
+        <p>Search campus listings and reconnect with your belongings.</p>
 
-                <p>
-                    Arrange all the numbers in sequential order,
-                    from 1 through 15.
-                </p>
+        <form action="{{ url_for('index') }}" method="GET">
+            <input
+                type="text"
+                name="search"
+                placeholder="Search for an item..."
+                value="{{ request.args.get('search', '') }}"
+            >
+            <button type="submit">Search</button>
+        </form>
+    </section>
 
-                <p>
-                    Try to solve the puzzle using as few moves
-                    and as little time as possible!
-                </p>
+    <section class="actions">
+        <h2>What Would You Like To Do?</h2>
 
-                <div class="statistics">
+        <div class="action-container">
+            <div class="action-card">
+                <h3>Lost Something?</h3>
+                <p>Report an item you have misplaced on campus.</p>
+                <a href="{{ url_for('create_listing') }}">Report Lost Item</a>
+            </div>
+
+            <div class="action-card">
+                <h3>Found Something?</h3>
+                <p>Help someone recover their missing belongings.</p>
+                <a href="{{ url_for('create_listing') }}">Report Found Item</a>
+            </div>
+        </div>
+    </section>
+
+    <section class="listings">
+        <h2>Recent Listings</h2>
+
+        <div class="listing-container">
+
+            {% if items %}
+                {% for item in items %}
+                <div class="listing-card">
+
+                    <span class="status">
+                        {{ item.listing_type }}
+                    </span>
+
+                    <h3>{{ item.title }}</h3>
+
+                    <p>{{ item.description }}</p>
+
                     <p>
-                        Number of Moves:
-                        <span id="moves">0</span>
+                        <strong>Location:</strong>
+                        {{ item.location }}
                     </p>
 
                     <p>
-                        Time Spent:
-                        <span id="time">0</span> seconds
+                        <strong>Date:</strong>
+                        {{ item.date_lost_found }}
                     </p>
+
+                    <a href="{{ url_for('item_detail', item_id=item.item_id) }}">
+                        View Details
+                    </a>
+
                 </div>
+                {% endfor %}
 
-                <div class="buttons">
-                    <button id="simpleButton">Simple Game</button>
-                    <button id="newButton">New Game</button>
-                </div>
-            </section>
-
-            <section class="puzzle-section">
-                <h2>Game Board</h2>
-
-                <table id="puzzleBoard" aria-label="Sliding number puzzle">
-                    <tbody id="boardBody"></tbody>
-                </table>
-
-                <p id="status" aria-live="polite">
-                    Click New Game to start playing!
-                </p>
-            </section>
+            {% else %}
+                <p>No listings available yet. Check back later!</p>
+            {% endif %}
 
         </div>
-    </main>
+    </section>
 
-    <script src="script.js"></script>
+</main>
+
+<footer>
+    <p>&copy; 2026 Campus Lost & Found. All Rights Reserved.</p>
+    <p>Helping students, faculty, and staff reconnect with lost belongings.</p>
+</footer>
+
 </body>
 </html>
