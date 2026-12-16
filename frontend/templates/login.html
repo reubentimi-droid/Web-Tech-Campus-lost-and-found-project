@@ -2,22 +2,20 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Login - Campus Lost & Found</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <header>
         <h1>Campus Lost & Found</h1>
-        <nav>
-            <a href="{{ url_for('home') }}">Home</a>
-            <a href="{{ url_for('login') }}">Login</a>
-            <a href="{{ url_for('register') }}">Register</a>
-        </nav>
+        {% include "_nav.html" %}
     </header>
     <div class="container">
         {% include "_flash.html" %}
         <h2>Login to Your Account</h2>
-        <form action="/login" method="POST">
+        <form action="{{ url_for('login', next=request.args.get('next')) }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <label for="email">Email:</label>
             <input type="email" id="email" name="email" required>
 
@@ -28,4 +26,4 @@
         </form>
     </div>
 </body>
-</html>
+</html>

@@ -2,25 +2,38 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Admin Panel - Campus Lost & Found</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <header>
         <h1>Campus Lost & Found - Admin Dashboard</h1>
-        <nav>
-            <a href="{{ url_for('home') }}">Home</a>
-            <a href="{{ url_for('browse') }}">Browse Items</a>
-        </nav>
+        {% include "_nav.html" %}
     </header>
     <div class="container">
         {% include "_flash.html" %}
+        <h2>Reported Listings</h2>
+        {% for r in reports %}
+        <div class="admin-report">
+            <h4>{{ r.listing.title }} <span class="type-pill {{ r.listing.type }}">{{ r.listing.type }}</span></h4>
+            <p><b>Reason:</b> {{ r.reason }}<br><b>Reported by:</b> {{ r.reporter.display_name }} · {{ r.created_at.strftime('%b %d, %Y') }}</p>
+            <form action="{{ url_for('admin_resolve', report_id=r.id) }}" method="POST" style="margin: 0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" name="decision" value="keep">Keep listing</button>
+                <button type="submit" name="decision" value="remove" class="danger">Remove listing</button>
+            </form>
+        </div>
+        {% else %}
+        <p>There are no open reports. Nice work!</p>
+        {% endfor %}
+
         <h2>Manage Listings</h2>
         <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
             <thead>
                 <tr style="background-color: #f0f0f0; text-align: left;">
                     <th style="padding: 10px; border: 1px solid #ddd;">ID</th>
-                    <th style="padding: 10px; border: 1px solid #ddd;">Status</th>
+                    <th style="padding: 10px; border: 1px solid #ddd;">Type</th>
                     <th style="padding: 10px; border: 1px solid #ddd;">Title</th>
                     <th style="padding: 10px; border: 1px solid #ddd;">Location</th>
                     <th style="padding: 10px; border: 1px solid #ddd;">Action</th>
@@ -35,6 +48,7 @@
                     <td style="padding: 10px; border: 1px solid #ddd;">{{ item.location }}</td>
                     <td style="padding: 10px; border: 1px solid #ddd;">
                         <form action="/admin/delete/{{ item.id }}" method="POST" style="margin: 0;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" style="background-color: #c0392b; padding: 6px 12px; margin: 0; font-size: 14px;">Delete</button>
                         </form>
                     </td>
@@ -48,4 +62,4 @@
         </table>
     </div>
 </body>
-</html>
+</html>

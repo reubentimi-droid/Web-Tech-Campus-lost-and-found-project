@@ -2,39 +2,49 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Browse Items - Campus Lost & Found</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <header>
         <h1>Campus Lost & Found</h1>
-        <nav>
-            <a href="{{ url_for('home') }}">Home</a>
-            <a href="{{ url_for('browse') }}">Browse Items</a>
-            <a href="{{ url_for('report') }}">Report Item</a>
-        </nav>
+        {% include "_nav.html" %}
     </header>
     <div class="container">
         {% include "_flash.html" %}
         <h2>All Lost & Found Items</h2>
 
         <form action="/browse" method="GET" style="margin-bottom: 20px;">
-            <input type="text" name="search" placeholder="Search by title, category, or location...">
+            <input type="text" id="searchInput" name="search" value="{{ search }}" placeholder="Search by title, category, or location...">
+            <select id="typeFilter" name="type">
+                <option value="">Lost & found</option>
+                <option value="lost" {{ 'selected' if selected_type == 'lost' }}>Lost only</option>
+                <option value="found" {{ 'selected' if selected_type == 'found' }}>Found only</option>
+            </select>
+            <select id="categoryFilter" name="category">
+                <option value="">All categories</option>
+                {% for c in categories %}<option value="{{ c }}" {{ 'selected' if selected_category == c }}>{{ c }}</option>{% endfor %}
+            </select>
             <button type="submit">Search</button>
+            <button type="button" id="clearFilters">Clear filters</button>
         </form>
 
-        <div class="listings">
+        <p class="results-line" id="resultCount">{{ listings|length }} {{ 'listing' if listings|length == 1 else 'listings' }} found</p>
+        <div class="listings listing-grid" id="listingGrid">
             {% for item in listings %}
             <div style="border: 1px solid #ddd; padding: 15px; margin-bottom: 15px; border-radius: 6px;">
-                <h3>[{{ item.type | upper }}] {{ item.title }}</h3>
+                <h3><span class="type-pill {{ item.type }}">{{ item.type }}</span> {{ item.title }}</h3>
                 <p><strong>Category:</strong> {{ item.category }} | <strong>Location:</strong> {{ item.location }}</p>
-                <p><strong>Date:</strong> {{ item.item_date }}</p>
+                <p><strong>Date:</strong> {{ item.item_date or 'Not specified' }}</p>
+                <p class="poster">Posted by {{ item.user.display_name }}</p>
                 <a href="{{ url_for('item_detail', listing_id=item.id) }}">View Details & Contact</a>
             </div>
             {% else %}
-            <p>No items found right now.</p>
+            <p>No listings match your search yet. Try another filter or post an item.</p>
             {% endfor %}
         </div>
     </div>
+    <script src="{{ url_for('static', filename='jamar/app.js') }}"></script>
 </body>
 </html>

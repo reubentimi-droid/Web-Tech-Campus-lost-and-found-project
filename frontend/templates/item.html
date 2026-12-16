@@ -2,30 +2,35 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Item Details - Campus Lost & Found</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
     <header>
         <h1>Campus Lost & Found</h1>
-        <nav>
-            <a href="{{ url_for('home') }}">Home</a>
-            <a href="{{ url_for('browse') }}">Browse Items</a>
-            <a href="{{ url_for('report') }}">Report Item</a>
-        </nav>
+        {% include "_nav.html" %}
     </header>
     <div class="container">
         {% include "_flash.html" %}
-        <h2>[{{ item.type | upper }}] {{ item.title }}</h2>
+        <h2><span class="type-pill {{ item.type }}">{{ item.type }}</span> {{ item.title }}</h2>
         <p><strong>Category:</strong> {{ item.category }}</p>
         <p><strong>Location:</strong> {{ item.location }}</p>
-        <p><strong>Date:</strong> {{ item.item_date }}</p>
+        <p><strong>Date:</strong> {{ item.item_date or 'Not specified' }}</p>
         <p><strong>Description:</strong> {{ item.description }}</p>
+        <p class="poster">Posted by {{ item.user.display_name }}</p>
 
         <hr style="margin: 25px 0;">
 
+        {% if not user %}
+        <h3>Contact the Poster</h3>
+        <p><a href="{{ url_for('login', next=request.path) }}">Log in to contact the poster.</a></p>
+        {% elif user.id == item.user_id %}
+        <p class="poster">This is your listing.</p>
+        {% else %}
         <h3>Contact the Poster</h3>
         <form action="/contact" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="listing_id" value="{{ item.id }}">
 
             <label for="message">Your Message:</label>
@@ -33,6 +38,18 @@
 
             <button type="submit">Send Message</button>
         </form>
+
+        <details class="report-box" id="report">
+            <summary>Report this listing</summary>
+            <form action="{{ url_for('flag_listing', listing_id=item.id) }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="reason">Reason:</label>
+                <textarea id="reason" name="reason" rows="3" maxlength="1000" required></textarea>
+                <button type="submit" class="danger">Submit Report</button>
+            </form>
+        </details>
+        {% endif %}
     </div>
+    <script>var r = document.getElementById("report"); if (r && location.hash === "#report") { r.open = true; r.scrollIntoView(); }</script>
 </body>
-</html>
+</html>

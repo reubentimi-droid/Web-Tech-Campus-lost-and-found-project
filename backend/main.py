@@ -3,6 +3,7 @@ import os
 import secrets
 from datetime import date, datetime
 
+import click
 from flask import (
     Flask,
     abort,
@@ -15,7 +16,7 @@ from flask import (
     url_for,
 )
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import inspect, or_, text
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -28,10 +29,26 @@ app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config["SQLALCHEMY_DATABASE_URI"] = os.environ.get(
     "DATABASE_URL", "sqlite:///lostfound.db"
 )
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 280}
 db = SQLAlchemy(app)
 
+CATEGORIES = [
+    "Electronics",
+    "Keys",
+    "Bags & Backpacks",
+    "Wallets & IDs",
+    "Clothing",
+    "Bottles",
+    "Books & Supplies",
+    "Jewelry & Accessories",
+    "Other",
+]
+
+
+# ---------------------------------------------------------------- models
 
 class User(db.Model):
+    __tablename__ = "users"
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False, default="")
     email = db.Column(db.String(190), unique=True, nullable=False)
@@ -39,10 +56,15 @@ class User(db.Model):
     role = db.Column(db.String(20), nullable=False, default="user")
     listings = db.relationship("Listing", backref="user", lazy=True)
 
+    @property
+    def display_name(self):
+        return self.name or self.email.split("@", 1)[0]
+
 
 class Listing(db.Model):
+    __tablename__ = "listings"
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     type = db.Column(db.String(10), nullable=False)
     title = db.Column(db.String(140), nullable=False)
     category = db.Column(db.String(80), nullable=False)
@@ -54,19 +76,24 @@ class Listing(db.Model):
 
 
 class Message(db.Model):
+    __tablename__ = "messages"
     id = db.Column(db.Integer, primary_key=True)
-    listing_id = db.Column(db.Integer, db.ForeignKey("listing.id"), nullable=False)
-    sender_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
-    recipient_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    listing_id = db.Column(db.Integer, db.ForeignKey("listings.id"), nullable=False)
+    sender_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    recipient_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     message = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     is_read = db.Column(db.Boolean, nullable=False, default=False)
+    listing = db.relationship("Listing")
+    sender = db.relationship("User", foreign_keys=[sender_id])
+    recipient = db.relationship("User", foreign_keys=[recipient_id])
 
 
 class Report(db.Model):
+    __tablename__ = "reports"
     id = db.Column(db.Integer, primary_key=True)
-    listing_id = db.Column(db.Integer, db.ForeignKey("listing.id"), nullable=False)
-    reporter_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
+    listing_id = db.Column(db.Integer, db.ForeignKey("listings.id"), nullable=False)
+    reporter_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     reason = db.Column(db.String(1000), nullable=False)
     status = db.Column(db.String(20), nullable=False, default="open")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
@@ -75,18 +102,371 @@ class Report(db.Model):
 
 
 def initialize_database():
+    # Creates any missing tables. If database/database.sql was already run
+    # (the normal setup for MySQL/RDS), the existing tables are left alone.
     db.create_all()
-    columns = {column["name"] for column in inspect(db.engine).get_columns("user")}
-    with db.engine.begin() as connection:
-        if "name" not in columns:
-            connection.execute(
-                text("ALTER TABLE user ADD COLUMN name VARCHAR(100) NOT NULL DEFAULT ''")
-            )
-        if "role" not in columns:
-            connection.execute(
-                text("ALTER TABLE user ADD COLUMN role VARCHAR(20) NOT NULL DEFAULT 'user'")
-            )
 
+
+# ---------------------------------------------------------------- helpers
+
+def current_user():
+    user_id = session.get("user_id")
+    return db.session.get(User, user_id) if user_id is not None else None
+
+
+def parse_id(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def csrf_token():
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_urlsafe(32)
+    return session["csrf_token"]
+
+
+def safe_next(target):
+    """Only allow redirects back to pages on this site."""
+    if target and target.startswith("/") and not target.startswith("//"):
+        return target
+    return None
+
+
+def login_required_page():
+    """Return (user, None) if logged in, else (None, redirect response)."""
+    user = current_user()
+    if user is None:
+        flash("Please log in to continue.")
+        return None, redirect(url_for("login", next=request.full_path.rstrip("?")))
+    return user, None
+
+
+def admin_required_page():
+    user, redirect_response = login_required_page()
+    if redirect_response:
+        return None, redirect_response
+    if user.role != "admin":
+        abort(403)
+    return user, None
+
+
+@app.context_processor
+def inject_globals():
+    user = current_user()
+    unread = (
+        Message.query.filter_by(recipient_id=user.id, is_read=False).count() if user else 0
+    )
+    return {"user": user, "unread": unread, "csrf_token": csrf_token, "categories": CATEGORIES}
+
+
+@app.before_request
+def check_csrf():
+    # api.php (Jamar's JS frontend) checks its own token in the X-CSRF-Token header.
+    if request.method == "POST" and not request.path.endswith("/api.php"):
+        expected = session.get("csrf_token", "")
+        supplied = request.form.get("csrf_token", "")
+        if not expected or not hmac.compare_digest(expected, supplied):
+            abort(400)
+
+
+# ---------------------------------------------------------------- pages
+
+@app.route("/")
+def home():
+    recent = (
+        Listing.query.filter_by(status="active").order_by(Listing.created_at.desc()).limit(3).all()
+    )
+    return render_template("home.html", recent=recent)
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+        if not email or not password:
+            flash("Email and password are required.")
+        elif len(name) > 100 or len(email) > 190 or len(password) > 1024:
+            flash("One or more fields are too long.")
+        elif User.query.filter_by(email=email).first():
+            flash("That email is already registered.")
+        else:
+            db.session.add(
+                User(
+                    name=name or email.split("@", 1)[0],
+                    email=email,
+                    password_hash=generate_password_hash(password),
+                )
+            )
+            try:
+                db.session.commit()
+            except IntegrityError:
+                db.session.rollback()
+                flash("That email is already registered.")
+            else:
+                flash("Account created. Please log in.")
+                return redirect(url_for("login", next=request.args.get("next")))
+    return render_template("register.html")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        user = User.query.filter_by(email=email).first() if email else None
+        if user and check_password_hash(user.password_hash, request.form.get("password", "")):
+            session.clear()
+            session["user_id"] = user.id
+            flash(f"Welcome back, {user.display_name.split(' ')[0]}!")
+            return redirect(safe_next(request.args.get("next")) or url_for("browse"))
+        flash("Wrong email or password.")
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    flash("You have logged out.")
+    return redirect(url_for("home"))
+
+
+@app.route("/browse")
+def browse():
+    query = Listing.query.filter(Listing.status == "active")
+    search = request.args.get("search", "").strip()
+    listing_type = request.args.get("type", "").strip()
+    category = request.args.get("category", "").strip()
+    if search:
+        pattern = f"%{search}%"
+        query = query.filter(
+            or_(
+                Listing.title.ilike(pattern),
+                Listing.category.ilike(pattern),
+                Listing.location.ilike(pattern),
+                Listing.description.ilike(pattern),
+            )
+        )
+    if listing_type in {"lost", "found"}:
+        query = query.filter(Listing.type == listing_type)
+    if category:
+        query = query.filter(Listing.category == category)
+    listings = query.order_by(Listing.created_at.desc()).all()
+    return render_template(
+        "browse.html",
+        listings=listings,
+        search=search,
+        selected_type=listing_type,
+        selected_category=category,
+    )
+
+
+@app.route("/item/<int:listing_id>")
+def item_detail(listing_id):
+    item = db.session.get(Listing, listing_id)
+    if item is None or item.status != "active":
+        abort(404)
+    return render_template("item.html", item=item)
+
+
+@app.route("/report", methods=["GET", "POST"])
+def report():
+    """Post a new lost or found item."""
+    user, redirect_response = login_required_page()
+    if redirect_response:
+        return redirect_response
+    if request.method == "POST":
+        listing_type = request.form.get("type", "").strip()
+        title = request.form.get("title", "").strip()
+        category = request.form.get("category", "").strip()
+        description = request.form.get("description", "").strip()
+        location = request.form.get("location", "").strip()
+        item_date_value = request.form.get("item_date", "").strip()
+        error = None
+        item_date = None
+        if listing_type not in {"lost", "found"}:
+            error = "Choose whether the item was lost or found."
+        elif not all((title, category, description, location)):
+            error = "Title, category, description, and location are required."
+        elif category not in CATEGORIES:
+            error = "Choose a category from the list."
+        elif len(title) > 140 or len(location) > 180:
+            error = "One or more fields are too long."
+        else:
+            try:
+                item_date = date.fromisoformat(item_date_value) if item_date_value else None
+            except ValueError:
+                error = "Enter a valid date."
+        if error:
+            flash(error)
+        else:
+            listing = Listing(
+                user_id=user.id,
+                type=listing_type,
+                title=title,
+                category=category,
+                description=description,
+                location=location,
+                item_date=item_date,
+            )
+            db.session.add(listing)
+            db.session.commit()
+            flash("Listing posted.")
+            return redirect(url_for("item_detail", listing_id=listing.id))
+    return render_template("report.html")
+
+
+@app.route("/contact", methods=["POST"])
+def contact():
+    user, redirect_response = login_required_page()
+    if redirect_response:
+        return redirect_response
+    listing_id = parse_id(request.form.get("listing_id"))
+    message_text = request.form.get("message", "").strip()
+    listing = db.session.get(Listing, listing_id) if listing_id else None
+    if listing is None or listing.status != "active":
+        abort(404)
+    if listing.user_id == user.id:
+        flash("You cannot message yourself about your own listing.")
+    elif not message_text:
+        flash("Enter a message.")
+    else:
+        db.session.add(
+            Message(
+                listing_id=listing.id,
+                sender_id=user.id,
+                recipient_id=listing.user_id,
+                message=message_text,
+            )
+        )
+        db.session.commit()
+        flash("Message sent. Replies will show up in Messages.")
+    return redirect(url_for("item_detail", listing_id=listing.id))
+
+
+@app.route("/messages")
+def messages():
+    """Inbox: conversations grouped by listing + the other person."""
+    user, redirect_response = login_required_page()
+    if redirect_response:
+        return redirect_response
+    rows = (
+        Message.query.filter(or_(Message.sender_id == user.id, Message.recipient_id == user.id))
+        .order_by(Message.created_at.asc())
+        .all()
+    )
+    threads = {}
+    for m in rows:
+        other = m.recipient if m.sender_id == user.id else m.sender
+        key = (m.listing_id, other.id)
+        thread = threads.setdefault(key, {"listing": m.listing, "other": other, "messages": [], "unread": 0})
+        thread["messages"].append(m)
+        if m.recipient_id == user.id and not m.is_read:
+            thread["unread"] += 1
+    conversations = sorted(threads.values(), key=lambda t: t["messages"][-1].created_at, reverse=True)
+    page = render_template("messages.html", conversations=conversations)
+    # Opening the inbox marks everything sent to you as read.
+    Message.query.filter_by(recipient_id=user.id, is_read=False).update({"is_read": True})
+    db.session.commit()
+    return page
+
+
+@app.route("/messages/reply", methods=["POST"])
+def reply_message():
+    user, redirect_response = login_required_page()
+    if redirect_response:
+        return redirect_response
+    listing_id = parse_id(request.form.get("listing_id"))
+    other_id = parse_id(request.form.get("to"))
+    text_body = request.form.get("message", "").strip()
+    # Only allow replies inside a conversation that already exists.
+    existing = Message.query.filter(
+        Message.listing_id == listing_id,
+        or_(
+            (Message.sender_id == user.id) & (Message.recipient_id == other_id),
+            (Message.sender_id == other_id) & (Message.recipient_id == user.id),
+        ),
+    ).first()
+    if existing is None:
+        abort(404)
+    if not text_body:
+        flash("Enter a message.")
+    else:
+        db.session.add(
+            Message(listing_id=listing_id, sender_id=user.id, recipient_id=other_id, message=text_body)
+        )
+        db.session.commit()
+        flash("Reply sent.")
+    return redirect(url_for("messages"))
+
+
+@app.route("/item/<int:listing_id>/flag", methods=["POST"])
+def flag_listing(listing_id):
+    """Report a listing as offensive or inappropriate."""
+    user, redirect_response = login_required_page()
+    if redirect_response:
+        return redirect_response
+    listing = db.session.get(Listing, listing_id)
+    if listing is None or listing.status != "active":
+        abort(404)
+    reason = request.form.get("reason", "").strip()
+    if not reason:
+        flash("Enter a reason for the report.")
+    elif len(reason) > 1000:
+        flash("The report reason is too long.")
+    else:
+        db.session.add(Report(listing_id=listing.id, reporter_id=user.id, reason=reason))
+        db.session.commit()
+        flash("Report submitted.")
+    return redirect(url_for("item_detail", listing_id=listing.id))
+
+
+# ---------------------------------------------------------------- admin
+
+@app.route("/admin")
+def admin():
+    user, redirect_response = admin_required_page()
+    if redirect_response:
+        return redirect_response
+    reports = Report.query.filter_by(status="open").order_by(Report.created_at.asc()).all()
+    listings = Listing.query.order_by(Listing.created_at.desc()).all()
+    return render_template("admin.html", reports=reports, listings=listings)
+
+
+@app.route("/admin/reports/<int:report_id>", methods=["POST"])
+def admin_resolve(report_id):
+    user, redirect_response = admin_required_page()
+    if redirect_response:
+        return redirect_response
+    decision = request.form.get("decision")
+    report_row = db.session.get(Report, report_id)
+    if decision not in {"keep", "remove"} or report_row is None or report_row.status != "open":
+        abort(404)
+    report_row.status = "resolved"
+    report_row.listing.status = "removed" if decision == "remove" else "active"
+    db.session.commit()
+    flash("Listing removed." if decision == "remove" else "Listing kept.")
+    return redirect(url_for("admin"))
+
+
+@app.route("/admin/delete/<int:listing_id>", methods=["POST"])
+def admin_delete(listing_id):
+    user, redirect_response = admin_required_page()
+    if redirect_response:
+        return redirect_response
+    listing = db.session.get(Listing, listing_id)
+    if listing is None:
+        abort(404)
+    listing.status = "removed"
+    db.session.commit()
+    flash("Listing removed.")
+    return redirect(url_for("admin"))
+
+
+# ---------------------------------------------------------------- JSON API
+# Used by Jamar's app.js (frontend/static/jamar/app.js), which calls api.php?action=...
 
 def public_user(user):
     return {
@@ -96,10 +476,6 @@ def public_user(user):
         "role": user.role,
     }
 
-
-def current_user():
-    user_id = session.get("user_id")
-    return db.session.get(User, user_id) if user_id is not None else None
 
 
 def api_error(message, status=400):
@@ -112,12 +488,6 @@ def require_user():
         return None, api_error("Please log in to continue.", 401)
     return user, None
 
-
-def parse_id(value):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def api_action(action):
@@ -344,196 +714,25 @@ def api():
     return api_action(request.args.get("action", ""))
 
 
-def login_required_page():
-    """Return (user, None) if logged in, else (None, redirect response)."""
-    user = current_user()
-    if user is None:
-        flash("Please log in to continue.")
-        return None, redirect(url_for("login"))
-    return user, None
 
+# ---------------------------------------------------------------- CLI
 
-@app.route("/")
-def home():
-    return render_template("home.html", user=current_user())
-
-
-@app.route("/register", methods=["GET", "POST"])
-def register():
-    if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        email = request.form.get("email", "").strip().lower()
-        password = request.form.get("password", "")
-        if not email or not password:
-            flash("Email and password are required.")
-        elif len(name) > 100 or len(email) > 190 or len(password) > 1024:
-            flash("One or more fields are too long.")
-        elif User.query.filter_by(email=email).first():
-            flash("That email is already registered.")
-        else:
-            db.session.add(
-                User(
-                    name=name or email.split("@", 1)[0],
-                    email=email,
-                    password_hash=generate_password_hash(password),
-                )
-            )
-            try:
-                db.session.commit()
-            except IntegrityError:
-                db.session.rollback()
-                flash("That email is already registered.")
-            else:
-                flash("Account created. Please log in.")
-                return redirect(url_for("login"))
-    return render_template("register.html")
-
-
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
-        user = User.query.filter_by(email=email).first() if email else None
-        if user and check_password_hash(user.password_hash, request.form.get("password", "")):
-            session.clear()
-            session["user_id"] = user.id
-            return redirect(url_for("home"))
-        flash("Wrong email or password.")
-    return render_template("login.html")
-
-
-@app.route("/logout")
-def logout():
-    session.clear()
-    return redirect(url_for("login"))
-
-
-@app.route("/browse")
-def browse():
-    query = Listing.query.filter(Listing.status == "active")
-    search = request.args.get("search", "").strip()
-    if search:
-        pattern = f"%{search}%"
-        query = query.filter(
-            or_(
-                Listing.title.ilike(pattern),
-                Listing.category.ilike(pattern),
-                Listing.location.ilike(pattern),
-                Listing.description.ilike(pattern),
-            )
-        )
-    listings = query.order_by(Listing.created_at.desc()).all()
-    return render_template("browse.html", listings=listings)
-
-
-@app.route("/item/<int:listing_id>")
-def item_detail(listing_id):
-    item = db.session.get(Listing, listing_id)
-    if item is None or item.status != "active":
-        abort(404)
-    return render_template("item.html", item=item)
-
-
-@app.route("/report", methods=["GET", "POST"])
-def report():
-    user, redirect_response = login_required_page()
-    if redirect_response:
-        return redirect_response
-    if request.method == "POST":
-        listing_type = request.form.get("type", "").strip()
-        title = request.form.get("title", "").strip()
-        category = request.form.get("category", "").strip()
-        description = request.form.get("description", "").strip()
-        location = request.form.get("location", "").strip()
-        item_date_value = request.form.get("item_date", "").strip()
-        error = None
-        item_date = None
-        if listing_type not in {"lost", "found"}:
-            error = "Choose whether the item was lost or found."
-        elif not all((title, category, description, location)):
-            error = "Title, category, description, and location are required."
-        elif len(title) > 140 or len(category) > 80 or len(location) > 180:
-            error = "One or more fields are too long."
-        else:
-            try:
-                item_date = date.fromisoformat(item_date_value) if item_date_value else None
-            except ValueError:
-                error = "Enter a valid date."
-        if error:
-            flash(error)
-        else:
-            listing = Listing(
-                user_id=user.id,
-                type=listing_type,
-                title=title,
-                category=category,
-                description=description,
-                location=location,
-                item_date=item_date,
-            )
-            db.session.add(listing)
-            db.session.commit()
-            flash("Listing posted.")
-            return redirect(url_for("item_detail", listing_id=listing.id))
-    return render_template("report.html")
-
-
-@app.route("/contact", methods=["POST"])
-def contact():
-    user, redirect_response = login_required_page()
-    if redirect_response:
-        return redirect_response
-    listing_id = parse_id(request.form.get("listing_id"))
-    message_text = request.form.get("message", "").strip()
-    listing = db.session.get(Listing, listing_id) if listing_id else None
-    if listing is None or listing.status != "active":
-        abort(404)
-    if listing.user_id == user.id:
-        flash("You cannot message yourself about your own listing.")
-    elif not message_text:
-        flash("Enter a message.")
-    else:
-        db.session.add(
-            Message(
-                listing_id=listing.id,
-                sender_id=user.id,
-                recipient_id=listing.user_id,
-                message=message_text,
-            )
-        )
-        db.session.commit()
-        flash("Message sent.")
-    return redirect(url_for("item_detail", listing_id=listing.id))
-
-
-@app.route("/admin")
-def admin():
-    user, redirect_response = login_required_page()
-    if redirect_response:
-        return redirect_response
-    if user.role != "admin":
-        abort(403)
-    listings = Listing.query.filter_by(status="active").order_by(Listing.created_at.desc()).all()
-    return render_template("admin.html", listings=listings)
-
-
-@app.route("/admin/delete/<int:listing_id>", methods=["POST"])
-def admin_delete(listing_id):
-    user, redirect_response = login_required_page()
-    if redirect_response:
-        return redirect_response
-    if user.role != "admin":
-        abort(403)
-    listing = db.session.get(Listing, listing_id)
-    if listing is None:
-        abort(404)
-    listing.status = "removed"
+@app.cli.command("make-admin")
+@click.argument("email")
+def make_admin(email):
+    """Give an existing account admin access: flask --app main make-admin EMAIL"""
+    target = User.query.filter_by(email=email.strip().lower()).first()
+    if target is None:
+        click.echo(f"No account with email {email}. Register on the site first.")
+        return
+    target.role = "admin"
     db.session.commit()
-    flash("Listing removed.")
-    return redirect(url_for("admin"))
+    click.echo(f"{target.email} is now an admin.")
+
+
+with app.app_context():
+    initialize_database()
 
 
 if __name__ == "__main__":
-    with app.app_context():
-        initialize_database()
     app.run(debug=True)

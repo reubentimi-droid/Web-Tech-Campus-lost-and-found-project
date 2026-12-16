@@ -62,3 +62,102 @@ button {
 	button:hover {
 		background-color: #003366;
 	}
+
+/* ---- Theme from Jamar's design (colors, pills, cards) ---- */
+header { background-color: #245c49; }
+button { background-color: #245c49; }
+button:hover { background-color: #194536; }
+button.danger { background-color: #b04a3a; }
+button.danger:hover { background-color: #8e3b2e; }
+a { color: #245c49; }
+nav a { display: inline-block; margin: 4px 15px; }
+.welcome-user { color: #eaf2ed; font-size: 14px; margin: 0 10px; }
+.type-pill { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; font-weight: 800; padding: 5px 9px; border-radius: 20px; vertical-align: middle; }
+.type-pill.lost { background: #fff1e8; color: #b96b3c; }
+.type-pill.found { background: #eaf4ec; color: #39724e; }
+.poster, .results-line { color: #6d7973; font-size: 13px; }
+.listings > div:hover { box-shadow: 0 18px 55px rgba(25,55,42,.09); border-color: #d5e1d8; }
+form select + select, form input + select { margin-top: 8px; }
+.report-box { margin-top: 30px; }
+.report-box summary { cursor: pointer; color: #b04a3a; font-weight: bold; }
+.admin-report { border: 1px solid #e4e9e4; border-radius: 10px; padding: 14px; margin: 10px 0; }
+.admin-report h4 { margin: 0 0 6px; }
+.admin-report button { margin-top: 0; margin-right: 6px; }
+@media (max-width: 640px) {
+	.container { margin: 15px; padding: 20px; }
+	table { display: block; overflow-x: auto; }
+}
+
+/* ---- Jamar's listing cards (from his style.css), rendered by his app.js on Browse ---- */
+:root{--line:#e4e9e4;--green:#245c49;--shadow:0 18px 55px rgba(25,55,42,.09)}
+.results-line{display:flex;justify-content:space-between;color:#87918b;font-size:11px;margin:21px 2px 13px}
+.listing-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.listing-card{border:1px solid var(--line);border-radius:13px;padding:18px;background:#fff;transition:.2s;min-width:0}
+.listing-card:hover{box-shadow:var(--shadow);transform:translateY(-2px);border-color:#d5e1d8}
+.card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:17px}
+.category-label{font-size:10px;color:#89938d}
+.listing-card h3{font:700 17px Manrope;margin:0 0 8px;letter-spacing:-.4px}
+.listing-description{color:#68766e;font-size:12px;line-height:1.6;min-height:39px;margin:0 0 14px}
+.card-meta{display:flex;gap:7px;align-items:center;color:#7e8982;font-size:10px;margin:8px 0}
+.card-meta span:first-child{font-size:14px;color:#799083}
+.card-bottom{border-top:1px solid #eef1ed;margin-top:15px;padding-top:13px;display:flex;align-items:center;justify-content:space-between}
+.poster{font-size:10px;color:#89938d}
+.card-actions{display:flex;gap:6px}
+.text-action{border:0;background:transparent;color:var(--green);font-weight:700;font-size:10px;cursor:pointer;padding:5px}
+.text-action.report{color:#9b7770}
+.empty-state{grid-column:1/-1;text-align:center;padding:48px 15px;border:1px dashed #d9e2da;border-radius:12px;color:#829087;font-size:13px}
+.listing-grid{grid-template-columns:repeat(2,1fr)}
+.text-action{margin:0}
+#clearFilters{background:#fff;color:#245c49;border:1px solid #cbd8cf;margin-left:6px}
+@media (max-width: 640px){.listing-grid{grid-template-columns:1fr}}
+
+/* ---- Messages page ---- */
+.thread { border: 1px solid #e4e9e4; border-radius: 10px; padding: 15px; margin-bottom: 18px; }
+.thread h3 { margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.msg { background: #f4f7f6; border-radius: 8px; padding: 8px 12px; margin: 6px 0; }
+.msg.mine { background: #eaf2ed; margin-left: 40px; }
+.msg .poster { display: block; margin-top: 2px; }
+
+/* ---- Polish: layout, type and spacing (CSS only) ---- */
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #17231f; line-height: 1.5; }
+header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 14px 5vw; text-align: left; box-shadow: 0 2px 12px rgba(0, 0, 0, .12); }
+header h1 { font-size: 22px; margin: 0; letter-spacing: -.4px; }
+header nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+nav a { margin: 0; padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+nav a:hover { background: rgba(255, 255, 255, .15); text-decoration: none; }
+.welcome-user { margin: 0 6px; }
+.container { border: 1px solid #e4e9e4; border-radius: 14px; box-shadow: 0 18px 55px rgba(25, 55, 42, .09); }
+.container:has(#listingGrid) { max-width: 1100px; }
+h2 { font-size: 26px; letter-spacing: -.6px; margin-top: 0; }
+hr { border: 0; border-top: 1px solid #e4e9e4; }
+form label { font-size: 14px; color: #4e5d54; }
+form input, form select, form textarea { border: 1px solid #dfe6df; border-radius: 8px; font: inherit; font-size: 15px; padding: 10px 12px; }
+form input:focus, form select:focus, form textarea:focus { outline: 0; border-color: #76a18a; box-shadow: 0 0 0 3px #eaf2ed; }
+button { border-radius: 8px; font-weight: 700; font-size: 15px; padding: 10px 18px; transition: .15s; }
+button:hover { transform: translateY(-1px); }
+
+/* Browse: search + filters on one row, wider page, roomier cards */
+form:has(#searchInput) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px; background: #f7f9f6; border: 1px solid #edf0eb; border-radius: 12px; }
+form:has(#searchInput) input { flex: 2 1 260px; margin: 0; }
+form:has(#searchInput) select { flex: 1 1 150px; margin: 0; }
+form:has(#searchInput) button { margin: 0; }
+.listing-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.listing-card h3 { font-family: inherit; font-size: 18px; }
+.listing-description { font-size: 14px; }
+.card-meta, .category-label { font-size: 13px; }
+.poster, .results-line { font-size: 13px; }
+.text-action { font-size: 13px; }
+
+/* Item page: label/value details, contact + report as cards */
+.container > p > strong:first-child { display: inline-block; min-width: 110px; color: #6d7973; font-weight: 600; }
+.container > form[action="/contact"] { background: #f7f9f6; border: 1px solid #edf0eb; border-radius: 12px; padding: 4px 16px 16px; }
+.report-box { border: 1px solid #f1d9d4; border-radius: 12px; padding: 12px 16px; background: #fffaf9; }
+
+@media (max-width: 640px) {
+	header { justify-content: center; text-align: center; }
+	header nav { justify-content: center; }
+}
+
+/* Home: recent listings */
+.container:has(#recentGrid) { max-width: 1100px; }
+#recentGrid { text-align: left; margin-top: 12px; }

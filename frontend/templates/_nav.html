@@ -1,0 +1,14 @@
+<nav>
+    <a href="{{ url_for('home') }}">Home</a>
+    <a href="{{ url_for('browse') }}">Browse Items</a>
+    <a href="{{ url_for('report') }}">Report Item</a>
+    {% if user %}
+        <a href="{{ url_for('messages') }}">Messages{% if unread %} ({{ unread }}){% endif %}</a>
+        {% if user.role == 'admin' %}<a href="{{ url_for('admin') }}">Admin</a>{% endif %}
+        <span class="welcome-user">Hi, {{ user.display_name.split(' ')[0] }}</span>
+        <a href="{{ url_for('logout') }}">Logout</a>
+    {% else %}
+        <a href="{{ url_for('login') }}">Login</a>
+        <a href="{{ url_for('register') }}">Register</a>
+    {% endif %}
+</nav>
